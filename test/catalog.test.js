@@ -136,6 +136,54 @@ test('server: welcome, static, traversal, 404, headers', async (t) => {
   assert.match(await (await fetch(`${base}/nope`)).text(), /can't find/);
 });
 
+test('catalog: order, cards, build page, photos', async (t) => {
+  const { server, base } = await listen(t, { dataDir: await tempDir(t), adultPassword: 'x' });
+  const { store } = server.context;
+
+  const empty = await (await fetch(`${base}/`)).text();
+  assert.match(empty, /No builds here yet/);
+  assert.match(empty, /href="\/add"/);
+
+  const evil = '<script>alert(1)</script>"><img src=x>';
+  const w = await store.create(build('Waiting one', 'waiting', [7]));
+  const a = await store.create({ ...build('First', 'published', [1]), story: 'x'.repeat(200) });
+  await sleep(5);
+  const b = await store.create({
+    ...build(evil, 'published', [2, 3]),
+    nickname: evil,
+    description: evil,
+    story: `${evil}\nline two`,
+  });
+
+  const home = await (await fetch(`${base}/`)).text();
+  assert.ok(home.indexOf(`/builds/${b.id}`) < home.indexOf(`/builds/${a.id}`));
+  assert.ok(!home.includes(w.id) && !home.includes('Waiting one'));
+  assert.ok(!home.includes('<script>alert') && !home.includes('<img src=x>'));
+  assert.ok(home.includes('alt="Photo of &lt;script&gt;'));
+  assert.ok(home.includes(`${'x'.repeat(120)}…`) && !home.includes('x'.repeat(121)));
+  assert.match(home, /class="button add-big" href="\/add"/);
+
+  const pageHtml = await (await fetch(`${base}/builds/${b.id}`)).text();
+  assert.ok(!pageHtml.includes('<script>alert') && !pageHtml.includes('<img src=x>'));
+  assert.ok(pageHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(pageHtml.includes('\nline two'));
+
+  const photo = await fetch(`${base}/photos/${b.id}`);
+  assert.equal(photo.status, 200);
+  assert.equal(photo.headers.get('content-type'), 'image/png');
+  assert.equal(photo.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(Buffer.from(await photo.arrayBuffer()), Buffer.from([2, 3]));
+
+  for (const p of [`/builds/${w.id}`, `/photos/${w.id}`, '/builds/nope', '/photos/nope']) {
+    const res = await fetch(`${base}${p}`);
+    assert.equal(res.status, 404, p);
+    assert.match(await res.text(), /can't find/);
+  }
+
+  await store.remove(b.id);
+  assert.equal((await fetch(`${base}/photos/${b.id}`)).status, 404);
+});
+
 test('contrast of text colours meets WCAG AA', async () => {
   const { readFile } = await import('node:fs/promises');
   const css = await readFile(new URL('../public/styles.css', import.meta.url), 'utf8');
