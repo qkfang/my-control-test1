@@ -18,6 +18,20 @@ Then open http://localhost:3000/.
 | `DATA_DIR` | `./data` | Where data is kept |
 | `ADULT_PASSWORD` | unset | Password adults use to sign in |
 
+## Adult password
+
+Adults publish builds directly and review what others have added. They sign in at `/sign-in` with the password in `ADULT_PASSWORD`. There is no default password: if it is unset or blank, adult sign-in is switched off and the page says so.
+
+```bash
+ADULT_PASSWORD='choose-something-long' npm start
+```
+
+```powershell
+$env:ADULT_PASSWORD = 'choose-something-long'; npm start
+```
+
+Sessions are kept in memory for 12 hours, so restarting the server signs everyone out.
+
 ## Data
 
 Build records are JSON files in `DATA_DIR/builds/` and photos are files in `DATA_DIR/photos/`, both named by random UUID. Writes are atomic and serialised. `data/` is git-ignored.
